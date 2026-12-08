@@ -12,7 +12,7 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:13px/1.4 "DejaVu Sans Mono",Menlo,Consolas,monospace;color:var(--fg)}
-#stage{position:relative;width:min(100vw,calc((100vh - 40px)*720/704));aspect-ratio:720/704;cursor:pointer}
+#stage{position:relative;width:min(100vw,calc((100vh - 40px)*720/704));width:min(100vw,calc((100dvh - 40px)*720/704));aspect-ratio:720/704;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%}
 #glow{filter:blur(7px) brightness(1.5);opacity:.85}
 #hint{margin-top:8px;opacity:.55}
@@ -55,12 +55,12 @@ for(let i=0;i<N;i++)kp[i]=(kp[i]-kmin)/(kmax-kmin);
 
 // ---- big phrase coverage
 function cov(lines,size,y0,gap){const o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d');
- const fam='Inter,"Arial Black",Arial,sans-serif';x.font=`800 ${size}px ${fam}`;const w=Math.max(...lines.map(l=>x.measureText(l).width)),f=w>650?650/w:1;
+ const fam='Inter,"Arial Black",Arial,sans-serif';x.font=`800 ${size}px ${fam}`;const w=Math.max(...lines.map(l=>x.measureText(l).width)),f=w>650?650/w:1;cov.f=f;
  x.font=`800 ${size*f}px ${fam}`;x.fillStyle='#fff';x.textAlign='center';lines.forEach((l,i)=>x.fillText(l,360,y0+i*gap*f));
  const m=document.createElement('canvas');m.width=240;m.height=128;const mx=m.getContext('2d');mx.drawImage(o,0,0,240,128);
  const s=document.createElement('canvas');s.width=C;s.height=R;const sx=s.getContext('2d');sx.drawImage(m,0,0,C,R);
  const d=sx.getImageData(0,0,C,R).data,a=F32();for(let i=0;i<N;i++)a[i]=cl(d[i*4+3]/255*1.7);return a}
-const covIn=cov(['I love','you'],190,305,205),covCe=cov(['I love you','Kruthika'],84,350,98);
+const covIn=cov(['I love','you'],190,305,205),covCe=cov(['I love you','Kruthika'],92,340,108),fCe=cov.f;
 
 // ---- intro rain + particles
 const spIn=[],offIn=[],spAm=[],offAm=[];for(let c=0;c<C;c++){spIn.push(90+70*rnd());offIn.push(.15*rnd());spAm.push(7+14*rnd());offAm.push(rnd()*90)}
@@ -154,6 +154,10 @@ function frame(t){
  for(const[w,k]of act){const x0=w.c0*CW,y0=w.r*CH+17,[cr,cg,cb]=w.col,bo=cl((.88+.12*Math.sin(t*2.2+w.ph))*gain,0,1);
   cx.fillStyle=`rgba(${cr},${cg},${cb},${bo})`;for(let j=0;j<k;j++)cx.fillText(w.s[j],x0+j*12+6,y0);
   if((k<w.n||t-w.ta<w.n*.05+.5)&&Math.floor(t*7)%2===0){cx.fillStyle='rgb(255,230,242)';cx.fillText('_',x0+Math.min(k,w.n)*12+6,y0)}}
+ if(t>TC+.9){const a=sst((t-TC-.9)/.6);cx.save();cx.globalAlpha=a;cx.textAlign='center';cx.textBaseline='alphabetic';cx.lineJoin='round';
+  cx.font=`800 ${92*fCe}px Inter,"Arial Black",Arial,sans-serif`;
+  ['I love you','Kruthika'].forEach((l,i)=>{const y=340+i*108*fCe;cx.shadowBlur=0;cx.strokeStyle='rgba(25,0,15,.92)';cx.lineWidth=9;cx.strokeText(l,360,y);
+   cx.shadowColor='#ff5cb0';cx.shadowBlur=16;cx.fillStyle='#fff3f9';cx.fillText(l,360,y)});cx.restore()}
  cx.setTransform(2,0,0,2,0,0);const g=cx.createLinearGradient(0,H-30,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'#000');cx.fillStyle=g;cx.fillRect(0,H-30,W,30);
  gl.clearRect(0,0,1440,1408);gl.drawImage(cv,0,0)}
 let t0=performance.now();
