@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>I love you</title>
+<meta name="claude:search" content="An animated ASCII-art heart drawn entirely from text characters on a canvas. Matrix-style rain decodes the phrase I love you, the letters fly into a glowing 3D-shaded heart that beats, and the phrase is typed in 30 languages inside it. Loops automatically; click or tap to replay. Similar to a Matrix digital rain or terminal ASCII animation.">
+<style>
+:root{--bg:#050207;--fg:#c98aa8;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#050207;--fg:#c98aa8}}
+:root[data-theme="dark"]{--bg:#050207;--fg:#c98aa8}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:13px/1.4 "DejaVu Sans Mono",Menlo,Consolas,monospace;color:var(--fg)}
+#stage{position:relative;width:min(100vw,calc((100vh - 40px)*720/704));aspect-ratio:720/704;cursor:pointer}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#glow{filter:blur(7px) brightness(1.5);opacity:.85}
+#hint{margin-top:8px;opacity:.55}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="glow" width="1440" height="1408"></canvas><canvas id="c" width="1440" height="1408"></canvas></div>
+<div id="hint">Click or tap to replay</div>
+<script>
+const C=120,R=64,CW=6,CH=11,W=720,H=704,CX=360,CY=392,SC=246,DUR=23.8,WF=.34,TF0=2.1,TF1=6.3,TC=9.4,N=R*C;
+let seed=21;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const cl=(x,a=0,b=1)=>x<a?a:x>b?b:x,sst=x=>{x=cl(x);return x*x*(3-2*x)},sst5=x=>{x=cl(x);return x*x*x*(x*(6*x-15)+10)};
+const F32=()=>new Float32Array(N);
+
+// ---- heart geometry: signed distance on a 2x finer grid, then sampled per cell
+const FW=240,FH=128,fin=new Uint8Array(FW*FH);
+for(let j=0;j<FH;j++)for(let i=0;i<FW;i++){const X=((i+.5)*3-CX)/SC,Y=-((j+.5)*5.5-CY)/SC,q=X*X+Y*Y-1;fin[j*FW+i]=q*q*q-X*X*Y*Y*Y<=0?1:0}
+function dist(tg){const d=new Float32Array(FW*FH),B=1e9;for(let k=0;k<d.length;k++)d[k]=fin[k]===tg?B:0;
+ for(let j=0;j<FH;j++)for(let i=0;i<FW;i++){const k=j*FW+i;let v=d[k];if(!v)continue;
+  if(i>0)v=Math.min(v,d[k-1]+3);if(j>0){v=Math.min(v,d[k-FW]+5.5);if(i>0)v=Math.min(v,d[k-FW-1]+6.3);if(i<FW-1)v=Math.min(v,d[k-FW+1]+6.3)}d[k]=v}
+ for(let j=FH-1;j>=0;j--)for(let i=FW-1;i>=0;i--){const k=j*FW+i;let v=d[k];if(!v)continue;
+  if(i<FW-1)v=Math.min(v,d[k+1]+3);if(j<FH-1){v=Math.min(v,d[k+FW]+5.5);if(i<FW-1)v=Math.min(v,d[k+FW+1]+6.3);if(i>0)v=Math.min(v,d[k+FW-1]+6.3)}d[k]=v}
+ return d}
+const dIn=dist(1),dOut=dist(0);
+const din=F32(),sig=F32(),Xc=F32(),Yc=F32();
+for(let r=0;r<R;r++)for(let c=0;c<C;c++){let a=0,b=0;for(const[dj,di]of[[0,0],[0,1],[1,0],[1,1]]){const k=(2*r+dj)*FW+2*c+di;a+=fin[k]?dIn[k]:0;b+=fin[k]?dIn[k]:-dOut[k]}
+ const i=r*C+c;din[i]=a/4;sig[i]=b/4;Xc[i]=((c+.5)*CW-CX)/SC;Yc[i]=-((r+.5)*CH-CY)/SC}
+function blur(a){const o=F32();for(let r=1;r<R-1;r++)for(let c=1;c<C-1;c++){let s=0;for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)s+=a[(r+y)*C+c+x];o[r*C+c]=s/9}return o}
+const dsm=blur(blur(din)),Z=F32();for(let i=0;i<N;i++)Z[i]=90*Math.sqrt(cl(dsm[i]/100));
+const nx=F32(),ny=F32(),nz=F32();
+for(let r=1;r<R-1;r++)for(let c=1;c<C-1;c++){const i=r*C+c,gx=(Z[i+1]-Z[i-1])/(2*CW),gy=(Z[i+C]-Z[i-C])/(2*CH),m=Math.hypot(gx,gy,1);nx[i]=-gx/m;ny[i]=-gy/m;nz[i]=1/m}
+for(let i=0;i<N;i++)if(!nz[i])nz[i]=1;
+const kp=F32(),ins=F32(),ring=F32(),halo=F32(),rad=F32(),wpos=F32(),sinA=F32(),cosA=F32(),rn=F32(),rn2=F32(),phc=F32(),spc=F32();
+let kmin=9,kmax=-9;
+for(let i=0;i<N;i++){const X=Xc[i],Y=Yc[i];ins[i]=sig[i]>-2?1:0;rn[i]=rnd();rn2[i]=rnd();phc[i]=rnd()*6.28;spc[i]=.8+rnd()*2.2;
+ const v=.78*cl((Y+1)/2.26)+.14*Math.abs(X)/1.14+.08*rnd();kp[i]=v;if(ins[i]){kmin=Math.min(kmin,v);kmax=Math.max(kmax,v)}
+ ring[i]=Math.exp(-Math.max(din[i],0)/18)*ins[i];halo[i]=Math.exp(-Math.max(-sig[i],0)/14)*(1-ins[i])*(sig[i]>-40?1:0);
+ rad[i]=Math.hypot(X,(Y-.2)*.95);wpos[i]=(X*.7-Y*.7+1.6)/3.2;sinA[i]=Math.sin(7*X);cosA[i]=Math.cos(7*X)}
+for(let i=0;i<N;i++)kp[i]=(kp[i]-kmin)/(kmax-kmin);
+
+// ---- big phrase coverage
+function cov(lines,size,y0,gap){const o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d');
+ const fam='Inter,"Arial Black",Arial,sans-serif';x.font=`800 ${size}px ${fam}`;const w=Math.max(...lines.map(l=>x.measureText(l).width)),f=w>650?650/w:1;
+ x.font=`800 ${size*f}px ${fam}`;x.fillStyle='#fff';x.textAlign='center';lines.forEach((l,i)=>x.fillText(l,360,y0+i*gap*f));
+ const m=document.createElement('canvas');m.width=240;m.height=128;const mx=m.getContext('2d');mx.drawImage(o,0,0,240,128);
+ const s=document.createElement('canvas');s.width=C;s.height=R;const sx=s.getContext('2d');sx.drawImage(m,0,0,C,R);
+ const d=sx.getImageData(0,0,C,R).data,a=F32();for(let i=0;i<N;i++)a[i]=cl(d[i*4+3]/255*1.7);return a}
+const covIn=cov(['I love','you'],190,305,205),covCe=cov(['I love you','Kruthika'],84,350,98);
+
+// ---- intro rain + particles
+const spIn=[],offIn=[],spAm=[],offAm=[];for(let c=0;c<C;c++){spIn.push(90+70*rnd());offIn.push(.15*rnd());spAm.push(7+14*rnd());offAm.push(rnd()*90)}
+const tdc=F32();for(let r=0;r<R;r++)for(let c=0;c<C;c++)tdc[r*C+c]=1.5+.9*(.55*c/C+.45*rnd());
+const lit=[];for(let i=0;i<N;i++)if(covIn[i]>.3)lit.push(i);lit.sort((a,b)=>tdc[a]-tdc[b]);
+const inn=[];for(let i=0;i<N;i++)if(din[i]>12)inn.push(i);
+const tgt=[];for(let k=0;k<lit.length;k++){const i=inn[rnd()*inn.length|0],v=(kp[i]+.4*WF)/(1+WF);let lo=0,hi=1;for(let n=0;n<18;n++){const m=(lo+hi)/2;sst(m)<v?lo=m:hi=m}tgt.push({i,T:TF0+lo*(TF1-TF0)})}
+tgt.sort((a,b)=>a.T-b.T);
+const P=lit.map((si,k)=>{const x0=(si%C+.5)*CW+(rnd()*6-3),y0=(Math.floor(si/C)+.5)*CH+(rnd()*10-5),t=tgt[k],x1=(t.i%C+rnd())*CW,y1=(Math.floor(t.i/C)+rnd())*CH,td=tdc[si],la=Math.max(td+.05,t.T-(1.1+.8*rnd())),fl=Math.max(t.T,la+.9)-la,sw=(rnd()*2-1)*.7,dx=x1-x0,dy=y1-y0;
+ return{x0,y0,x1,y1,td,la,fl,cx:(x0+x1)/2-dy*sw*.35,cy:(y0+y1)/2+dx*sw*.35,p1:rnd()*6.28,p2:rnd()*6.28,b:.6+.7*rnd()}});
+function pstate(p,t){const u=cl((t-p.la)/p.fl),e=sst5(u),a=(1-e)*(1-e),b=2*(1-e)*e,c=e*e,k=2*(1-sst(u*8));
+ return[a*p.x0+b*p.cx+c*p.x1+Math.sin(p.p1+2*t)*k,a*p.y0+b*p.cy+c*p.y1+Math.cos(p.p2+2.3*t)*k,sst((t-p.td)/.12)*(1-sst((u-.82)/.18))*p.b]}
+
+// ---- words in 30 languages, placed inside the heart
+const LANGS=["T’estimo","Maite zaitut","Ek is lief vir jou","Seni seviyorum","Mahal kita","Ich liebe dich","Te amo","Je t’aime","Ti amo","Eg elska thig","Wo ai ni","Saranghae","Ana behebak","Ami tomake bhalobashi","Dooset daram","As tave myliu","Mi amas vin","Te dua","Eu te amo","Miluji te","Te iubesc","S’agapo","Aloha au ia oe","Mikvarkhar","Kocham cie","Es tevi milu","Jeg elsker deg","Ta gra agam duit","I love you","Ya tebya lyublyu"];
+const occ=new Uint8Array(N);{let a=99,b=0,c0=999,c1=0;for(let i=0;i<N;i++)if(covCe[i]>.2){const r=i/C|0,c=i%C;a=Math.min(a,r);b=Math.max(b,r);c0=Math.min(c0,c);c1=Math.max(c1,c)}
+ for(let r=a-3;r<=b+3;r++)for(let c=c0-6;c<=c1+6;c++)occ[r*C+c]=1}
+const PINKS=[[255,115,194],[255,209,235],[255,107,235],[255,158,204]],wds=[];
+[...LANGS,...LANGS,...LANGS].sort((a,b)=>b.length-a.length).forEach(s=>{if(wds.length>=60)return;const n2=2*s.length;
+ for(let k=0;k<4000;k++){const r=4+rnd()*(R-10)|0,c0=2+rnd()*(C-n2-4)|0;let ok=true;
+  for(let y=r;y<r+2&&ok;y++)for(let x=c0;x<c0+n2;x++)if(din[y*C+x]<5){ok=false;break}
+  for(let y=r-1;y<r+3&&ok;y++)for(let x=c0-2;x<c0+n2+2;x++)if(occ[y*C+x]){ok=false;break}
+  if(!ok)continue;for(let y=r;y<r+2;y++)for(let x=c0;x<c0+n2;x++)occ[y*C+x]=1;
+  wds.push({s,n:s.length,r,c0,col:PINKS[rnd()*4|0],ph:rnd()*6.28,rk:0});break}});
+wds.forEach(w=>w.rk=Math.hypot((w.c0+w.n-60)/60,(w.r-32)/20)+.35*rnd());
+[...wds].sort((a,b)=>a.rk-b.rk).forEach((w,i,a)=>w.ta=7+8.4*i/Math.max(a.length-1,1));
+
+// ---- rising hearts and stars
+const PAT=[[[0,1,0,1,0],[1,1,1,1,1],[0,1,1,1,0],[0,0,1,0,0]],[[0,1,1,0,1,1,0],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[0,1,1,1,1,1,0],[0,0,1,1,1,0,0],[0,0,0,1,0,0,0]]];
+const rise=Array.from({length:18},()=>({p:PAT[rnd()<.45?1:0],x:22+rnd()*76,y:40+rnd()*16,ts:18.3+rnd()*3.6,dur:2.6+rnd()*1.2,rs:14+rnd()*12,amp:2+rnd()*3,ph:rnd()*6.28}));
+const starPool=[];for(let i=0;i<N;i++)if(sig[i]<-22)starPool.push(i);
+const stars=Array.from({length:170},()=>({i:starPool[rnd()*starPool.length|0],ph:rnd()*6.28,sp:1.2+rnd()*2.5}));
+
+// ---- palette and glyphs
+const PL=[0,.35,.65,.9,1.25],PR=[.5,1,1,1,1],PG=[.02,.09,.28,.58,.92],PB=[.2,.34,.58,.76,.96];
+function itp(l,A){l=cl(l,0,1.25);for(let k=1;k<5;k++)if(l<=PL[k])return A[k-1]+(A[k]-A[k-1])*(l-PL[k-1])/(PL[k]-PL[k-1]);return A[4]}
+const PALS=Array.from({length:127},(_,k)=>{const l=k/100;return`rgb(${itp(l,PR)*255|0},${itp(l,PG)*255|0},${itp(l,PB)*255|0})`});
+const CH_D=".,:;'`-~+=/|ox?*X#%&8@$HBMW",NG=CH_D.length;
+
+// ---- render
+const cv=document.getElementById('c'),cx=cv.getContext('2d'),gl=document.getElementById('glow').getContext('2d');
+const lum=F32(),lumR=F32(),tw=F32(),cwt=F32(),occw=new Uint8Array(N),acc=F32(),clv=F32(),scrm=new Uint8Array(N),bufL=F32();
+const FONT='"DejaVu Sans Mono",Menlo,Consolas,monospace';
+function beat(t){const T=60/72,ph=(t%T)/T;return[Math.exp(-8*ph)+.5*Math.exp(-8*(((ph-.27)%1+1)%1)),ph]}
+function frame(t){
+ lum.fill(0);lumR.fill(0);tw.fill(0);cwt.fill(0);occw.fill(0);scrm.fill(0);
+ const amp=sst((t-6.6)/1.5),[pv,bph]=beat(t),pulse=pv*amp,gain=1+.2*pulse;
+ const wa=sst((t-18.5)/.8),wc0=(((t-18.8)/1.6)%1+1)%1*1.5-.25;
+ if(t<TF0+.8){const ai=1-sst((t-1.15)/.7),fi=sst(t/.12);
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++){const i=r*C+c,dd=(t-offIn[c])*spIn[c]-r;let tr=dd>=0&&dd<14?1-dd/14:0;if(dd>=0&&dd<1.5)tr=1.2;tr*=ai;
+   const dec=dd>=0?1:0,fl=dec*Math.exp(-(Math.max(dd,0)/spIn[c])/.16),tx=covIn[i]*dec*(1-sst((t-tdc[i])/.22))*fi;
+   lum[i]=cl(tx*(1+.35*fl),0,1.25);tw[i]=cl(tx*1.5);if(covIn[i]<.05)lumR[i]=tr*.9}}
+ if(t>TF0-.05){const p=sst((t-TF0)/(TF1-TF0)),a=.4*t;let L=[-.5*Math.cos(.8*a)+.25*Math.sin(a),-.55+.18*Math.sin(1.3*a),.7];const lm=Math.hypot(...L);L=L.map(v=>v/lm);
+  let Hh=[L[0],L[1],L[2]+1];const hm=Math.hypot(...Hh);Hh=Hh.map(v=>v/hm);
+  const fa=1-sst((p-.88)/.12),ha=sst((p-.2)/.5),c3=Math.cos(3*t),s3=Math.sin(3*t);
+  for(let i=0;i<N;i++){bufL[i]=0;if(!ins[i]&&halo[i]<.001&&!(amp>.01))continue;
+   const q=(p*(1+WF)-(kp[i]+.022*(sinA[i]*c3+cosA[i]*s3)))/WF,sc=sst5(q)*ins[i],hl=Math.exp(-(((q-.3)/.24)**2))*ins[i]*fa;
+   const df=cl(nx[i]*L[0]+ny[i]*L[1]+nz[i]*L[2]),sp=Math.pow(cl(nx[i]*Hh[0]+ny[i]*Hh[1]+nz[i]*Hh[2]),60),sh=.16+.44*df+.5*sp+.05*Math.sin(phc[i]+t*spc[i]);
+   let v=sc*(sh+.42*ring[i])*gain+.38*hl+halo[i]*.34*ha*gain;
+   const wcv=Math.exp(-(((wpos[i]-wc0)/.13)**2))*wa;v+=wcv*sc*.16;
+   if(amp>.01&&rad[i]>.9)v+=.55*amp*Math.exp(-(((rad[i]-bph*1.9)/.07)**2))*Math.pow(1-bph,1.3);
+   bufL[i]=v}
+  if(t>2.6){const sa=sst((t-2.6)/1.2);for(const s of stars)bufL[s.i]+=.6*Math.pow(Math.max(0,Math.sin(t*s.sp+s.ph)),8)*sa}
+  if(t>18.3)for(const h of rise){const u=(t-h.ts)/h.dur;if(u<=0||u>=1)continue;const al=sst(u/.15)*(1-sst((u-.65)/.35)),y=Math.round(h.y-h.rs*Math.pow(u,.85)),x=Math.round(h.x+h.amp*Math.sin(h.ph+u*5));
+   h.p.forEach((row,ry)=>row.forEach((v,rx)=>{const yy=y+ry,xx=x+rx;if(v&&yy>=0&&yy<R&&xx>=0&&xx<C)bufL[yy*C+xx]+=al*1.05}))}
+  for(let i=0;i<N;i++)lum[i]=Math.max(lum[i],cl(bufL[i],0,1.25))}
+ if(t>1&&t<TF1+.6){acc.fill(0);for(const[lag,lw]of[[0,1],[.035,.6],[.07,.4],[.105,.25],[.14,.12]])for(const pp of P){const[x,y,v]=pstate(pp,t-lag),w=v*lw;if(w<.01)continue;const c=Math.floor(x/CW),r=Math.floor(y/CH);if(c>=0&&c<C&&r>=0&&r<R)acc[r*C+c]+=w}
+  for(let i=0;i<N;i++)lum[i]=Math.max(lum[i],cl(acc[i]*.6,0,1.2))}
+ if(t>1.9){const fa=sst((t-1.9)/1.5)*.08;for(let r=0;r<R;r++)for(let c=0;c<C;c++){const i=r*C+c;if(sig[i]>=-14)continue;const d=(((t*spAm[c]+offAm[c]-r)%(R+24))+R+24)%(R+24);if(d<16)lumR[i]=Math.max(lumR[i],(1-d/16)*fa)}}
+ if(t>TC){const a=sst((t-TC)/.3);for(let i=0;i<N;i++)clv[i]=covCe[i]*a;
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++){const i=r*C+c;let dm=0;for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){const rr=r+y,c2=c+x;if(rr>=0&&rr<R&&c2>=0&&c2<C)dm=Math.max(dm,clv[rr*C+c2])}
+   const tdl=TC+.5+.8*(.55*c/C+.45*rn[i]),lk=t>=tdl,fl=lk?Math.exp(-(t-tdl)/.25):0;
+   lum[i]*=1-.92*cl(dm*1.5);if(lk)lum[i]=Math.max(lum[i],cl(clv[i]*(1.05+.4*fl),0,1.25));
+   if(clv[i]>.2&&!lk){lum[i]=.95;lumR[i]=.95;scrm[i]=1}cwt[i]=cl(clv[i]*1.4)}}
+ const act=[];if(t>7)for(const w of wds){if(t<w.ta)continue;const k=Math.min(w.n,Math.floor((t-w.ta)/.05)+1);act.push([w,k]);
+  for(let y=w.r;y<w.r+2;y++)for(let x=w.c0;x<Math.min(C,w.c0+2*k+2);x++){occw[y*C+x]=1;lum[y*C+x]=0;lumR[y*C+x]=0}}
+ // draw
+ cx.setTransform(2,0,0,2,0,0);cx.globalAlpha=1;cx.fillStyle='#000';cx.fillRect(0,0,W,H);
+ if(pulse>1e-3){const s=1+.016*pulse;cx.translate(CX,CY);cx.scale(s,s);cx.translate(-CX,-CY)}
+ cx.textAlign='center';cx.textBaseline='middle';cx.font=`10px ${FONT}`;
+ const stp=Math.floor(t*7),st14=Math.floor(t*14);let last='';
+ for(let r=0;r<R;r++)for(let c=0;c<C;c++){const i=r*C+c,lr=lumR[i];if(occw[i])continue;const ur=lr>=lum[i]&&lr>.02,l=Math.max(lum[i],lr);if(l<.04)continue;
+  let ch;if(ur)ch=CH_D[1+((r*73+c*151+st14*997+(rn[i]*1000|0))%(NG-1))];
+  else{const jit=rn2[i]<.1?Math.sin(phc[i]*40+stp*1.7)*.5+.5:rn[i];ch=CH_D[cl(Math.round(cl(l,0,1.25)*(NG-1)+1.4*(jit-.5)),0,NG-1)]}
+  let col;if(tw[i]>0||cwt[i]>0){const b=PALS[Math.round(cl(l+.03,0,1.25)*100)].match(/\d+/g).map(Number),m=cl(l,0,1.2);let rgb=b;
+   if(tw[i]>0){const g=cl(.86-.62*cl((r-14)/34),0,1),w=tw[i];rgb=[b[0]*(1-w)+w*255*m,b[1]*(1-w)+w*g*255*m,b[2]*(1-w)+w*(.66+.12*r/R)*255*m]}
+   if(cwt[i]>0){const w=cwt[i];rgb=[rgb[0]*(1-w)+w*255*m,rgb[1]*(1-w)+w*219*m,rgb[2]*(1-w)+w*237*m]}
+   col=`rgb(${rgb[0]|0},${rgb[1]|0},${rgb[2]|0})`}else col=PALS[Math.round(cl(l+.03,0,1.25)*100)];
+  if(col!==last){cx.fillStyle=col;last=col}cx.fillText(ch,c*CW+3,r*CH+6.5)}
+ cx.font=`bold 20px ${FONT}`;
+ for(const[w,k]of act){const x0=w.c0*CW,y0=w.r*CH+17,[cr,cg,cb]=w.col,bo=cl((.88+.12*Math.sin(t*2.2+w.ph))*gain,0,1);
+  cx.fillStyle=`rgba(${cr},${cg},${cb},${bo})`;for(let j=0;j<k;j++)cx.fillText(w.s[j],x0+j*12+6,y0);
+  if((k<w.n||t-w.ta<w.n*.05+.5)&&Math.floor(t*7)%2===0){cx.fillStyle='rgb(255,230,242)';cx.fillText('_',x0+Math.min(k,w.n)*12+6,y0)}}
+ cx.setTransform(2,0,0,2,0,0);const g=cx.createLinearGradient(0,H-30,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'#000');cx.fillStyle=g;cx.fillRect(0,H-30,W,30);
+ gl.clearRect(0,0,1440,1408);gl.drawImage(cv,0,0)}
+let t0=performance.now();
+document.getElementById('stage').addEventListener('click',()=>{t0=performance.now()});
+(function loop(now){frame(((now-t0)/1000)%DUR);requestAnimationFrame(loop)})(performance.now());
+</script>
+</body>
+</html>
